@@ -56,6 +56,29 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
         maxAge: 60 * 60 * 24 * 7 // 1 week
     });
 
+    // Keep the ID token for RP-initiated logout (Pocket ID 3.x requires id_token_hint)
+    const idToken = tokens.id_token;
+    if (idToken) {
+        const idTokenBytes = Buffer.byteLength(idToken, 'utf8');
+        if (idTokenBytes < 3800) {
+            cookies.set('oidc_id_token', idToken, {
+                path: '/',
+                httpOnly: true,
+                secure: true,
+                sameSite: 'lax',
+                maxAge: 60 * 60 * 24 * 7 // 1 week
+            });
+        } else {
+            logger.warn(
+                { event: 'id_token_cookie_too_large', bytes: idTokenBytes },
+                'ID token too large to store in cookie; RP-initiated logout will omit id_token_hint'
+            );
+            cookies.delete('oidc_id_token', { path: '/' });
+        }
+    } else {
+        cookies.delete('oidc_id_token', { path: '/' });
+    }
+
     // Cleanup OIDC cookies
     cookies.delete('oidc_code_verifier', { path: '/' });
     cookies.delete('oidc_state', { path: '/' });

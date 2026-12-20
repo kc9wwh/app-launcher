@@ -1,4 +1,5 @@
 import { PocketIDService } from '$lib/server/pocket-id';
+import { mapAccessibleApps } from '$lib/server/apps';
 import { env } from '$env/dynamic/private';
 import { logger } from '$lib/server/logger';
 import { fail } from '@sveltejs/kit';
@@ -12,39 +13,32 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 	try {
 		const response = await PocketIDService.fetchApps();
-        
+
         // Handle the {"data": [...]} wrapper
         const allApps = Array.isArray(response) ? response : (response.data || []);
-        
+
         if (!Array.isArray(allApps)) {
-            logger.error({ 
-                event: 'api_data_format_error', 
-                response 
+            logger.error({
+                event: 'api_data_format_error',
+                response
             }, 'Pocket ID API returned unexpected format');
             throw new Error('API returned unexpected data format.');
         }
 
-        const baseUrl = env.POCKET_ID_URL?.endsWith('/') 
-            ? env.POCKET_ID_URL.slice(0, -1) 
-            : env.POCKET_ID_URL;
-
+        const apiVersion = Array.isArray(response) ? 'v3' : response.apiVersion;
         const currentClientId = env.OIDC_CLIENT_ID;
 
-        const processedApps = allApps
-            .filter((app: any) => app.id !== currentClientId)
-            .map((app: any) => {
-                return {
-                    id: app.id,
-                    name: app.name,
-                    description: app.description || '',
-                    url: app.launchURL || app.url || '#',
-                    logo_url: app.hasLogo ? `${baseUrl}/api/oidc/clients/${app.id}/logo` : null
-                };
-            });
+        const processedApps = mapAccessibleApps(allApps, {
+            apiVersion,
+            baseUrl: env.POCKET_ID_URL || '',
+            currentClientId,
+            userGroups: locals.user.groups ?? []
+        });
 
-        logger.info({ 
+        logger.info({
             user: locals.user.username,
-            processed_app_count: processedApps.length 
+            processed_app_count: processedApps.length,
+            api_version: apiVersion
         }, 'Dashboard loaded for user');
 
 		return {
@@ -52,12 +46,12 @@ export const load: PageServerLoad = async ({ locals }) => {
 			user: locals.user
 		};
 	} catch (e: any) {
-		logger.error({ 
-            event: 'dashboard_load_failed', 
+		logger.error({
+            event: 'dashboard_load_failed',
             user: locals.user.username,
-            error: e.message 
+            error: e.message
         }, 'Failed to load dashboard apps');
-        
+
 		return {
 			apps: [],
 			user: locals.user,
@@ -105,4 +99,3 @@ export const actions = {
 		return { success: true };
 	}
 };
-
