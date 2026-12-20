@@ -20,16 +20,31 @@ A clean, simple, and aesthetically pleasing application launcher designed for fa
 
 Before deploying the launcher, you need to configure two things in your Pocket ID administration panel:
 
+> These instructions follow the **Pocket ID 3.x** UI. Pocket ID 2.x remains supported automatically (the launcher detects the older API), though menu names may differ.
+
 #### A. Create an OIDC Client
-1. Go to **Administration** > **OIDC Clients** > **Add Client**.
+1. Go to **Administration** > **Clients** > **Add Client** (called *OIDC Clients* in Pocket ID 2.x).
 2. **Name:** `App Launcher` (or whatever you prefer).
 3. **Callback URLs:** `https://launcher.yourdomain.com/callback` (Replace with your actual URL).
-4. **Client ID & Secret:** Note these down; you'll need them for the environment variables.
+4. **Logout Callback URLs:** `https://launcher.yourdomain.com` (Optional, recommended for clean RP-initiated logout).
+5. **Client ID & Secret:** Note these down; you'll need them for the environment variables.
 
-#### B. Generate an API Key
-1. Go to **Administration** > **API Tokens**.
-2. Create a new token with at least `read` access to clients.
-3. Note this token down.
+> Pocket ID 3.x requires HTTPS for callback URLs (except `localhost`). If you are testing over plain HTTP on a non-localhost hostname, set `ALLOW_INSECURE_CALLBACK_URLS=true` in Pocket ID.
+
+#### B. Grant API Access (Choose One)
+The launcher needs to read the client list from Pocket ID's API. Pick **one** of these options:
+
+**Option 1: OAuth Client Credentials (Recommended for Pocket ID 3.x)**
+1. Enable **APIs** under **Administration** > **Configuration** > **Features**.
+2. Go to **Administration** > **APIs** > **Pocket ID** > **Clients**.
+3. Add the launcher client with **As itself** access and grant **Clients: Read** (`clients:read`).
+4. Leave `POCKET_ID_API_KEY` **unset**. The launcher will use its OIDC client ID and secret to obtain short-lived tokens and refresh them automatically.
+
+**Option 2: API Key (Required for Pocket ID 2.x)**
+1. Enable **API keys** under **Administration** > **Configuration** > **Features** (if not already enabled).
+2. Go to **My account** > **Developers** > **API keys** and create a new key with **Clients: Read** access (or configure `STATIC_API_KEY` in Pocket ID).
+   - In Pocket ID 3.x, API keys must have an expiration date — remember to rotate the key before it expires.
+3. Note this token down and set it as `POCKET_ID_API_KEY`.
 
 ### Discord Webhook Setup
 1. Go to your Discord server **Server Settings > Integrations > Webhooks**.
@@ -42,7 +57,7 @@ Before deploying the launcher, you need to configure two things in your Pocket I
 | Variable | Requirement | Description | Example |
 | :--- | :--- | :--- | :--- |
 | `POCKET_ID_URL` | **Required** | The URL of your Pocket ID instance | `https://auth.example.com` |
-| `POCKET_ID_API_KEY` | **Required** | The API Token from step 1B | `pid_xxxx...` |
+| `POCKET_ID_API_KEY` | Optional on v3 / **Required** on v2 | The API Token from step 1B. Omit on Pocket ID 3.x if using OAuth Client Credentials (option 1) | `pid_xxxx...` |
 | `OIDC_CLIENT_ID` | **Required** | Client ID from step 1A | `...` |
 | `OIDC_CLIENT_SECRET` | **Required** | Client Secret from step 1A | `...` |
 | `AUTH_SECRET` | **Required** | Secret for signing session cookies | `(Run: openssl rand -hex 32)` |
@@ -86,7 +101,7 @@ services:
       - "3000:3000"
     environment:
       - POCKET_ID_URL=https://auth.example.com
-      - POCKET_ID_API_KEY=pid_xxxx...
+      - POCKET_ID_API_KEY=pid_xxxx... # Optional on Pocket ID 3.x with OAuth Client Credentials; required on 2.x
       - OIDC_CLIENT_ID=...
       - OIDC_CLIENT_SECRET=...
       - AUTH_SECRET=...
