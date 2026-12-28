@@ -1,6 +1,6 @@
 import { env } from '$env/dynamic/private';
+import { normalizeBaseUrl } from '$lib/server/pocket-id-api';
 import type { LayoutServerLoad } from './$types';
-import { logger } from '$lib/server/logger';
 
 export const load: LayoutServerLoad = async ({ locals }) => {
     const getLogoUrl = (logoPath: string | undefined, type: string) => {
@@ -21,7 +21,7 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 
 	return {
 		user: locals.user,
-        pocketIdUrl: env.POCKET_ID_URL,
+        pocketIdUrl: env.POCKET_ID_URL ? normalizeBaseUrl(env.POCKET_ID_URL) : undefined,
         customLogoDark,
         customLogoLight,
         kumaConfig: {

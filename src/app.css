@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
     /* Define colors using simple CSS variables for high reactivity */
     --color-background: var(--background);

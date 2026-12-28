@@ -1,5 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { PocketIDService } from '$lib/server/pocket-id';
+import { normalizeBaseUrl } from '$lib/server/pocket-id-api';
 import { env as privateEnv } from '$env/dynamic/private';
 import { env as publicEnv } from '$env/dynamic/public';
 import * as oidc from 'openid-client';
@@ -15,7 +16,7 @@ export const GET: RequestHandler = async ({ cookies }) => {
 	cookies.set('oidc_code_verifier', code_verifier, { path: '/', httpOnly: true, secure: true, maxAge: 60 * 5 });
 	cookies.set('oidc_state', state, { path: '/', httpOnly: true, secure: true, maxAge: 60 * 5 });
 
-    const baseUrl = publicEnv.PUBLIC_APP_URL || privateEnv.PUBLIC_APP_URL || '';
+    const baseUrl = normalizeBaseUrl(publicEnv.PUBLIC_APP_URL || privateEnv.PUBLIC_APP_URL || '');
     const redirectUri = `${baseUrl}/callback`;
     
     const parameters: Record<string, string> = {
