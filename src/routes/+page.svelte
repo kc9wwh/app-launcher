@@ -25,7 +25,7 @@
 
 		<!-- Support Button -->
 		<button
-			class="flex items-center px-3 py-1.5 text-sm rounded-md bg-zinc-800 text-zinc-200 hover:bg-zinc-700 transition cursor-pointer"
+			class="flex items-center px-3 py-1.5 text-sm font-medium rounded-lg bg-secondary hover:bg-secondary/80 text-foreground border border-border shadow-sm transition-colors cursor-pointer"
 			onclick={() => (showSupportModal = true)}
 			aria-label="Report an issue"
 		>
@@ -91,7 +91,7 @@
 		tabindex="-1"
 	>
 		<div
-			class="bg-zinc-900 border border-zinc-800 rounded-lg shadow-xl w-full max-w-lg overflow-hidden z-50 p-6 text-zinc-100"
+			class="bg-card border border-border rounded-xl shadow-xl w-full max-w-lg overflow-hidden z-50 p-6 text-foreground"
 			onclick={(e) => e.stopPropagation()}
 			onkeydown={(e) => e.stopPropagation()}
 			role="dialog"
@@ -99,14 +99,14 @@
 			tabindex="-1"
 		>
 			<h2 class="text-xl font-semibold mb-2">Report an Issue</h2>
-			<p class="text-sm text-zinc-400 mb-6">Let me know what isn't working.</p>
+			<p class="text-sm text-zinc-500 dark:text-zinc-400 mb-6">Let me know what isn't working.</p>
 
 			{#if form?.success}
-				<div class="bg-green-500/10 border border-green-500 text-green-400 px-4 py-3 rounded-md mb-6">
+				<div class="bg-emerald-500/10 border border-emerald-500/40 text-emerald-700 dark:text-emerald-400 px-4 py-3 rounded-md mb-6">
 					Ticket submitted! I'll look into it soon.
 				</div>
 				<button
-					class="w-full bg-zinc-800 hover:bg-zinc-700 text-white py-2 rounded-md transition cursor-pointer"
+					class="w-full bg-secondary hover:bg-secondary/80 text-foreground border border-border py-2 rounded-md transition-colors cursor-pointer"
 					onclick={closeModal}
 				>
 					Close
@@ -125,7 +125,7 @@
 					class="space-y-4"
 				>
 					{#if form?.error}
-						<div class="text-red-400 text-sm">{form.error}</div>
+						<div class="text-red-600 dark:text-red-400 text-sm">{form.error}</div>
 					{/if}
 
 					<div>
@@ -137,14 +137,14 @@
 							id="apps"
 							multiple
 							required
-							class="w-full bg-zinc-950 border border-zinc-800 rounded-md p-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 h-32"
+							class="w-full bg-background border border-border text-foreground rounded-md p-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary h-32"
 						>
 							{#each data.apps as app}
 								<option value={app.name}>{app.name}</option>
 							{/each}
 							<option value="Other">Other (General Issue)</option>
 						</select>
-						<p class="text-xs text-zinc-500 mt-1">
+						<p class="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
 							Hold Ctrl/Cmd to select multiple apps.
 						</p>
 					</div>
@@ -159,14 +159,14 @@
 							required
 							rows="4"
 							placeholder="e.g., 'Plex won't load' or 'Audiobookshelf returns a 500 error.'"
-							class="w-full bg-zinc-950 border border-zinc-800 rounded-md p-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+							class="w-full bg-background border border-border text-foreground placeholder:text-zinc-400 dark:placeholder:text-zinc-500 rounded-md p-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
 						></textarea>
 					</div>
 
-					<div class="flex justify-end space-x-3 pt-4 border-t border-zinc-800 mt-6">
+					<div class="flex justify-end space-x-3 pt-4 border-t border-border mt-6">
 						<button
 							type="button"
-							class="px-4 py-2 text-sm text-zinc-400 hover:text-white transition cursor-pointer"
+							class="px-4 py-2 text-sm text-zinc-600 dark:text-zinc-400 hover:text-foreground transition-colors cursor-pointer"
 							onclick={closeModal}
 						>
 							Cancel
@@ -174,7 +174,7 @@
 						<button
 							type="submit"
 							disabled={isSubmitting}
-							class="px-4 py-2 text-sm bg-blue-600 hover:bg-blue-500 text-white rounded-md transition disabled:opacity-50 cursor-pointer"
+							class="px-4 py-2 text-sm bg-primary hover:bg-primary/90 text-white font-medium rounded-md transition-colors disabled:opacity-50 cursor-pointer"
 						>
 							{isSubmitting ? 'Submitting...' : 'Submit Ticket'}
 						</button>
