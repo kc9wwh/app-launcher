@@ -34,17 +34,33 @@ Before deploying the launcher, you need to configure two things in your Pocket I
 #### B. Grant API Access (Choose One)
 The launcher needs to read the client list from Pocket ID's API. Pick **one** of these options:
 
-**Option 1: OAuth Client Credentials (Recommended for Pocket ID 3.x)**
+**Option 1: User-Scoped OAuth (Recommended for Pocket ID 3.x)**
+1. Enable **APIs** under **Administration** > **Configuration** > **Features**.
+2. Go to **Administration** > **APIs** > **Pocket ID** > **Clients**.
+3. Add the launcher client and grant **On behalf of people** > **My apps** (`account:apps`).
+   - Users only see the apps they can access — disabled clients, group-restricted clients they can't use, and clients without a launch URL are hidden automatically.
+   - *(Optional)* Enable **Skip Consent** on the launcher client so users aren't asked to approve access on first login.
+4. Leave `POCKET_ID_API_KEY` **unset**. The launcher uses each signed-in user's delegated OAuth token and refreshes it automatically.
+
+> Pocket ID 2.x does not support user-delegated OAuth for this endpoint — use Option 3 (API Key) instead.
+
+**Option 2: OAuth Client Credentials — `As itself` (Deprecated on Pocket ID 3.x)**
 1. Enable **APIs** under **Administration** > **Configuration** > **Features**.
 2. Go to **Administration** > **APIs** > **Pocket ID** > **Clients**.
 3. Add the launcher client with **As itself** access and grant **Clients: Read** (`clients:read`).
-4. Leave `POCKET_ID_API_KEY` **unset**. The launcher will use its OIDC client ID and secret to obtain short-lived tokens and refresh them automatically.
+4. Leave `POCKET_ID_API_KEY` **unset**.
 
-**Option 2: API Key (Required for Pocket ID 2.x)**
+Existing setups keep working: if Pocket ID rejects `account:apps` during login, the launcher automatically falls back to this mode and logs a deprecation warning. You should migrate to Option 1 when convenient.
+
+> This mode only works with Pocket ID 3.x's `/api/admin/clients` endpoint. Pocket ID 2.x requires an API key (Option 3).
+
+**Option 3: API Key (Required for Pocket ID 2.x / Deprecated on Pocket ID 3.x)**
 1. Enable **API keys** under **Administration** > **Configuration** > **Features** (if not already enabled).
 2. Go to **My account** > **Developers** > **API keys** and create a new key with **Clients: Read** access (or configure `STATIC_API_KEY` in Pocket ID).
    - In Pocket ID 3.x, API keys must have an expiration date — remember to rotate the key before it expires.
 3. Note this token down and set it as `POCKET_ID_API_KEY`.
+
+On Pocket ID 3.x this mode is deprecated but still supported (the launcher logs a one-time deprecation warning). On Pocket ID 2.x it remains required.
 
 ### Discord Webhook Setup
 1. Go to your Discord server **Server Settings > Integrations > Webhooks**.
@@ -57,10 +73,10 @@ The launcher needs to read the client list from Pocket ID's API. Pick **one** of
 | Variable | Requirement | Description | Example |
 | :--- | :--- | :--- | :--- |
 | `POCKET_ID_URL` | **Required** | The URL of your Pocket ID instance | `https://auth.example.com` |
-| `POCKET_ID_API_KEY` | Optional on v3 / **Required** on v2 | The API Token from step 1B. Omit on Pocket ID 3.x if using OAuth Client Credentials (option 1) | `pid_xxxx...` |
+| `POCKET_ID_API_KEY` | Optional on v3 (deprecated) / **Required** on v2 | The API Token from step 1B (Option 3). Omit on Pocket ID 3.x to use User-Scoped OAuth (Option 1) or Client Credentials (Option 2) | `pid_xxxx...` |
 | `OIDC_CLIENT_ID` | **Required** | Client ID from step 1A | `...` |
 | `OIDC_CLIENT_SECRET` | **Required** | Client Secret from step 1A | `...` |
-| `AUTH_SECRET` | **Required** | Secret for signing session cookies | `(Run: openssl rand -hex 32)` |
+| `AUTH_SECRET` | **Required** | Secret for signing session cookies and encrypting OAuth token cookies | `(Run: openssl rand -hex 32)` |
 | `PUBLIC_APP_URL` | **Required** | The public URL of this launcher | `https://launcher.example.com` |
 | `PUBLIC_LAUNCHER_TITLE` | Optional | Custom title shown in header | `Family Apps` |
 | `PUBLIC_LAUNCHER_DESCRIPTION` | Optional | Custom welcome message | `Access our services below` |
@@ -101,7 +117,7 @@ services:
       - "3000:3000"
     environment:
       - POCKET_ID_URL=https://auth.example.com
-      - POCKET_ID_API_KEY=pid_xxxx... # Optional on Pocket ID 3.x with OAuth Client Credentials; required on 2.x
+      - POCKET_ID_API_KEY=pid_xxxx... # Optional on Pocket ID 3.x (deprecated; prefer user-scoped OAuth); required on 2.x
       - OIDC_CLIENT_ID=...
       - OIDC_CLIENT_SECRET=...
       - AUTH_SECRET=...

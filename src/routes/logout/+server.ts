@@ -8,6 +8,10 @@ import type { RequestHandler } from './$types';
 export const POST: RequestHandler = async ({ cookies, locals }) => {
     const username = locals.user?.username || 'unknown';
 	cookies.delete('session', { path: '/' });
+    cookies.delete('oidc_tokens', { path: '/' });
+    cookies.delete('oidc_auth_mode', { path: '/' });
+    cookies.delete('oidc_auth_fallback', { path: '/' });
+    cookies.delete('oidc_legacy_rechecked', { path: '/' });
 
     const idToken = cookies.get('oidc_id_token');
     cookies.delete('oidc_id_token', { path: '/' });

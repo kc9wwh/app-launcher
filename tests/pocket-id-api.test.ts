@@ -142,6 +142,7 @@ test('fetchApps paginates Pocket ID 3.x clients with an API key', async () => {
 	});
 
 	assert.equal(result.apiVersion, 'v3');
+	assert.equal(result.authMode, 'api_key');
 	assert.equal(result.data.length, 101);
 	assert.equal(calls.length, 2);
 	for (const call of calls) {
@@ -228,6 +229,7 @@ test('fetchApps authenticates via OAuth client credentials and retries once on 4
 	});
 
 	assert.equal(result.apiVersion, 'v3');
+	assert.equal(result.authMode, 'client_credentials');
 	assert.deepEqual(tokenRequests, [false, true]);
 	assert.deepEqual(result.data.map((c) => c.id), ['app']);
 });
@@ -254,7 +256,8 @@ test('fetchApps surfaces v3 Problem Details errors', async () => {
 				apiKey: 'secret-key',
 				fetchImpl
 			}),
-		(error: Error) => {
+		(error: Error & { status?: number }) => {
+			assert.equal(error.status, 403);
 			assert.match(error.message, /\(403\): Missing required scope/);
 			assert.match(error.message, /required scope: clients:read/);
 			return true;
@@ -273,10 +276,203 @@ test('fetchApps does not fall back to v2 for OAuth credentials', async () => {
 				getAccessToken: async () => 'token-initial',
 				fetchImpl
 			}),
-		/Pocket ID API error \(404\)/
+		(error: Error & { status?: number }) => {
+			assert.equal(error.status, 404);
+			assert.match(error.message, /Pocket ID API error \(404\)/);
+			return true;
+		}
 	);
 	assert.equal(calls.length, 1);
 	assert.match(calls[0].url, /\/api\/admin\/clients/);
+});
+
+test('fetchApps user mode paginates /api/users/me/clients with Bearer auth', async () => {
+	resetApiVersionCache();
+	const pageOne = Array.from({ length: 100 }, (_, i) => ({
+		id: `client-${i}`,
+		name: `Client ${i}`,
+		launchURL: `https://app-${i}.example.com`
+	}));
+	const pageTwo = [{ id: 'client-100', name: 'Client 100', launchURL: 'https://app-100.example.com' }];
+
+	const { calls, fetchImpl } = mockFetch(({ url }) => {
+		if (url.includes('pagination[page]=1')) {
+			return jsonResponse({ data: pageOne, pagination: { page: 1, limit: 100, total: 101, totalPages: 2 } });
+		}
+		return jsonResponse({ data: pageTwo, pagination: { page: 2, limit: 100, total: 101, totalPages: 2 } });
+	});
+
+	const result = await fetchApps({
+		baseUrl: 'https://auth.example.com/',
+		mode: 'user',
+		getAccessToken: async () => 'user-token',
+		fetchImpl
+	});
+
+	assert.equal(result.apiVersion, 'v3');
+	assert.equal(result.authMode, 'user');
+	assert.equal(result.data.length, 101);
+	assert.equal(calls.length, 2);
+	assert.equal(
+		calls[0].url,
+		'https://auth.example.com/api/users/me/clients?filters[hasLaunchURL]=true&pagination[page]=1&pagination[limit]=100'
+	);
+	assert.equal(
+		calls[1].url,
+		'https://auth.example.com/api/users/me/clients?filters[hasLaunchURL]=true&pagination[page]=2&pagination[limit]=100'
+	);
+	for (const call of calls) {
+		assert.equal(call.headers.Authorization, 'Bearer user-token');
+		assert.equal(call.headers['X-API-Key'], undefined);
+	}
+});
+
+test('fetchApps user mode refreshes once and retries on 401', async () => {
+	resetApiVersionCache();
+	const tokenRequests: boolean[] = [];
+	let calls = 0;
+	const { calls: fetchCalls, fetchImpl } = mockFetch(({ headers }) => {
+		calls++;
+		assert.match(headers.Authorization, /^Bearer token-/);
+		if (calls === 1) {
+			return new Response(JSON.stringify({ error: 'invalid_token' }), { status: 401 });
+		}
+		return jsonResponse({
+			data: [{ id: 'app', name: 'App', launchURL: 'https://app.example.com' }],
+			pagination: { page: 1, limit: 100, total: 1, totalPages: 1 }
+		});
+	});
+
+	const result = await fetchApps({
+		baseUrl: 'https://auth.example.com',
+		mode: 'user',
+		getAccessToken: async (forceRefresh = false) => {
+			tokenRequests.push(forceRefresh);
+			return forceRefresh ? 'token-refreshed' : 'token-initial';
+		},
+		fetchImpl
+	});
+
+	assert.equal(result.authMode, 'user');
+	assert.deepEqual(tokenRequests, [false, true]);
+	assert.equal(fetchCalls.length, 2);
+	assert.match(fetchCalls[0].url, /\/api\/users\/me\/clients\?/);
+	assert.deepEqual(result.data.map((c) => c.id), ['app']);
+});
+
+test('fetchApps user mode rejects with status 401 when retry also returns 401', async () => {
+	resetApiVersionCache();
+	const tokenRequests: boolean[] = [];
+	const { calls, fetchImpl } = mockFetch(
+		() => new Response(JSON.stringify({ error: 'invalid_token' }), { status: 401 })
+	);
+
+	await assert.rejects(
+		() =>
+			fetchApps({
+				baseUrl: 'https://auth.example.com',
+				mode: 'user',
+				getAccessToken: async (forceRefresh = false) => {
+					tokenRequests.push(forceRefresh);
+					return forceRefresh ? 'token-refreshed' : 'token-initial';
+				},
+				fetchImpl
+			}),
+		(error: Error & { status?: number }) => {
+			assert.equal(error.status, 401);
+			assert.match(error.message, /Pocket ID API error \(401\)/);
+			return true;
+		}
+	);
+	assert.deepEqual(tokenRequests, [false, true]);
+	assert.equal(calls.length, 2);
+});
+
+test('fetchApps user mode does not fall back to v2 on 404', async () => {
+	resetApiVersionCache();
+	const { calls, fetchImpl } = mockFetch(() => new Response('', { status: 404 }));
+
+	await assert.rejects(
+		() =>
+			fetchApps({
+				baseUrl: 'https://auth.example.com',
+				mode: 'user',
+				getAccessToken: async () => 'user-token',
+				fetchImpl
+			}),
+		(error: Error & { status?: number }) => {
+			assert.equal(error.status, 404);
+			assert.match(error.message, /Pocket ID API error \(404\)/);
+			return true;
+		}
+	);
+	assert.equal(calls.length, 1);
+	assert.match(calls[0].url, /\/api\/users\/me\/clients\?/);
+});
+
+test('fetchApps user mode surfaces 403 Problem Details', async () => {
+	resetApiVersionCache();
+	const { fetchImpl } = mockFetch(
+		() =>
+			new Response(
+				JSON.stringify({
+					title: 'Forbidden',
+					detail: 'Missing account:apps access',
+					code: 'forbidden',
+					details: { required_scope: 'account:apps' }
+				}),
+				{ status: 403, headers: { 'content-type': 'application/problem+json' } }
+			)
+	);
+
+	await assert.rejects(
+		() =>
+			fetchApps({
+				baseUrl: 'https://auth.example.com',
+				mode: 'user',
+				getAccessToken: async () => 'user-token',
+				fetchImpl
+			}),
+		(error: Error & { status?: number }) => {
+			assert.equal(error.status, 403);
+			assert.match(error.message, /\(403\): Missing account:apps access/);
+			assert.match(error.message, /required scope: account:apps/);
+			return true;
+		}
+	);
+});
+
+test('fetchApps user mode does not mutate the cached admin API version', async () => {
+	resetApiVersionCache();
+
+	// A 404 in user mode must leave the admin API version cache untouched, so the
+	// next admin API-key request still probes v3 first.
+	const userFetch = mockFetch(() => new Response('', { status: 404 }));
+	await assert.rejects(
+		() =>
+			fetchApps({
+				baseUrl: 'https://auth.example.com',
+				mode: 'user',
+				getAccessToken: async () => 'user-token',
+				fetchImpl: userFetch.fetchImpl
+			}),
+		/Pocket ID API error \(404\)/
+	);
+
+	const admin = mockFetch(({ url }) => {
+		if (url.includes('/api/admin/clients')) {
+			return jsonResponse({ data: [{ id: 'admin-v3', name: 'Admin v3' }] });
+		}
+		return new Response('', { status: 404 });
+	});
+	const result = await fetchApps({
+		baseUrl: 'https://auth.example.com',
+		apiKey: 'secret-key',
+		fetchImpl: admin.fetchImpl
+	});
+
+	assert.equal(result.apiVersion, 'v3');
+	assert.match(admin.calls[0].url, /\/api\/admin\/clients/);
 });
 
 beforeEach(() => {

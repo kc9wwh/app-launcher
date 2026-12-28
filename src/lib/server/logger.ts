@@ -46,7 +46,15 @@ export const logger = pino(
                 'req.headers.cookie',
                 'res.headers["set-cookie"]',
                 'user.email',
-                'user.sub'
+                'user.sub',
+                'accessToken',
+                'refreshToken',
+                'access_token',
+                'refresh_token',
+                '*.accessToken',
+                '*.refreshToken',
+                '*.access_token',
+                '*.refresh_token'
             ],
             remove: true
         },

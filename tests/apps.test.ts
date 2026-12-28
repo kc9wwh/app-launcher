@@ -112,6 +112,53 @@ test('generates light and dark logo URLs for Pocket ID 3.x', () => {
 	);
 });
 
+test('maps user-scoped AccessibleClientDto payloads without admin-only fields', () => {
+	const clients: PocketIDClient[] = [
+		{
+			id: 'dto-app',
+			name: 'DTO App',
+			launchURL: 'https://dto.example.com',
+			hasLogo: true,
+			hasDarkLogo: true,
+			clientType: 'public',
+			lastUsedAt: '2026-01-01T00:00:00Z'
+		},
+		{
+			id: 'launcher',
+			name: 'Launcher',
+			launchURL: 'https://launcher.example.com',
+			hasLogo: false,
+			hasDarkLogo: false,
+			lastUsedAt: null
+		},
+		{
+			id: 'no-launch',
+			name: 'No Launch',
+			hasLogo: false,
+			hasDarkLogo: false,
+			lastUsedAt: null
+		}
+	];
+
+	const apps = mapAccessibleApps(clients, {
+		apiVersion: 'v3',
+		baseUrl: 'https://auth.example.com',
+		currentClientId: 'launcher',
+		userGroups: []
+	});
+
+	assert.deepEqual(apps, [
+		{
+			id: 'dto-app',
+			name: 'DTO App',
+			description: '',
+			url: 'https://dto.example.com',
+			logo_url: 'https://auth.example.com/api/clients/dto-app/logo',
+			dark_logo_url: 'https://auth.example.com/api/clients/dto-app/logo?light=false'
+		}
+	]);
+});
+
 test('mapAccessibleApps returns logo URLs and empty description by default', () => {
 	const apps = mapAccessibleApps([baseClient], {
 		apiVersion: 'v3',
