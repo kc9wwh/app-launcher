@@ -25,7 +25,7 @@
   <Requires>Pocket ID</Requires>
   <Config Name="HTTP Port" Target="3000" Default="3000" Mode="tcp" Description="" Type="Port" Display="always" Required="true" Mask="false">3000</Config>
   <Config Name="POCKET_ID_URL" Target="POCKET_ID_URL" Default="" Mode="" Description="" Type="Variable" Display="always" Required="true" Mask="false"></Config>
-  <Config Name="POCKET_ID_API_KEY" Target="POCKET_ID_API_KEY" Default="" Mode="" Description="" Type="Variable" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="POCKET_ID_API_KEY" Target="POCKET_ID_API_KEY" Default="" Mode="" Description="Optional on Pocket ID 3.x (deprecated; prefer granting the OIDC client &quot;On behalf of people&quot; &gt; &quot;My apps&quot; (account:apps)). Required on Pocket ID 2.x." Type="Variable" Display="always" Required="false" Mask="false"></Config>
   <Config Name="OIDC_CLIENT_ID" Target="OIDC_CLIENT_ID" Default="" Mode="" Description="" Type="Variable" Display="always" Required="true" Mask="false"></Config>
   <Config Name="OIDC_CLIENT_SECRET" Target="OIDC_CLIENT_SECRET" Default="" Mode="" Description="" Type="Variable" Display="always" Required="true" Mask="false"></Config>
   <Config Name="PUBLIC_APP_URL" Target="PUBLIC_APP_URL" Default="" Mode="" Description="The public URL of this launcher" Type="Variable" Display="always" Required="true" Mask="false"></Config>

@@ -1,4 +1,6 @@
 export type PocketIDApiVersion = 'v3' | 'v2';
+export type FetchAppsMode = 'user' | 'admin';
+export type FetchAppsAuthMode = 'user' | 'client_credentials' | 'api_key';
 
 export interface PocketIDUserGroup {
 	id?: string;
@@ -18,6 +20,7 @@ export interface PocketIDClient {
 	isGroupRestricted?: boolean;
 	allowedUserGroups?: PocketIDUserGroup[];
 	clientType?: string;
+	lastUsedAt?: string | null;
 }
 
 export interface PocketIDPagination {
@@ -30,6 +33,7 @@ export interface PocketIDPagination {
 export interface FetchAppsResult {
 	data: PocketIDClient[];
 	apiVersion: PocketIDApiVersion;
+	authMode?: FetchAppsAuthMode;
 }
 
 export interface PocketIDLogger {
@@ -42,6 +46,7 @@ export interface PocketIDLogger {
 export interface FetchAppsOptions {
 	baseUrl: string;
 	apiKey?: string;
+	mode?: FetchAppsMode;
 	getAccessToken?: (forceRefresh?: boolean) => Promise<string>;
 	fetchImpl?: typeof fetch;
 	logger?: PocketIDLogger;
@@ -161,20 +166,35 @@ function clientsEndpoint(baseUrl: string, version: PocketIDApiVersion): string {
 	return version === 'v3' ? `${baseUrl}/api/admin/clients` : `${baseUrl}/api/oidc/clients`;
 }
 
+function userClientsEndpoint(baseUrl: string, page: number): string {
+	return `${baseUrl}/api/users/me/clients?filters[hasLaunchURL]=true&pagination[page]=${page}&pagination[limit]=${PAGE_LIMIT}`;
+}
+
 export async function fetchApps(options: FetchAppsOptions): Promise<FetchAppsResult> {
 	const baseUrl = normalizeBaseUrl(options.baseUrl);
 	const apiKey = options.apiKey?.trim() || undefined;
-	if (!baseUrl || (!apiKey && !options.getAccessToken)) {
+	const mode: FetchAppsMode = options.mode ?? 'admin';
+	const userMode = mode === 'user';
+	const getAccessToken = options.getAccessToken;
+
+	if (!baseUrl || (userMode ? !getAccessToken : !apiKey && !getAccessToken)) {
 		throw new Error('Missing Pocket ID API configuration');
 	}
 
 	const fetchImpl = options.fetchImpl ?? globalThis.fetch;
 	const logger = options.logger ?? defaultLogger;
-	const useApiKey = Boolean(apiKey);
-	const getAccessToken = options.getAccessToken;
+	const useApiKey = !userMode && Boolean(apiKey);
+
+	const authMode: FetchAppsAuthMode = userMode
+		? 'user'
+		: useApiKey
+			? 'api_key'
+			: 'client_credentials';
 
 	const candidates: PocketIDApiVersion[] = [];
-	if (useApiKey) {
+	if (userMode) {
+		candidates.push('v3');
+	} else if (useApiKey) {
 		if (cachedApiVersion === 'v2') {
 			candidates.push('v2', 'v3');
 		} else {
@@ -185,17 +205,19 @@ export async function fetchApps(options: FetchAppsOptions): Promise<FetchAppsRes
 	}
 
 	const authHeaders = async (forceRefresh = false): Promise<Record<string, string>> => {
-		if (apiKey) {
-			return { 'X-API-Key': apiKey };
+		if (useApiKey) {
+			return { 'X-API-Key': apiKey! };
 		}
 		const token = await getAccessToken!(forceRefresh);
 		return { Authorization: `Bearer ${token}` };
 	};
 
 	const requestPage = async (version: PocketIDApiVersion, page: number): Promise<Response> => {
-		const url = `${clientsEndpoint(baseUrl, version)}?pagination[page]=${page}&pagination[limit]=${PAGE_LIMIT}`;
+		const url = userMode
+			? userClientsEndpoint(baseUrl, page)
+			: `${clientsEndpoint(baseUrl, version)}?pagination[page]=${page}&pagination[limit]=${PAGE_LIMIT}`;
 		logger.debug(
-			{ event: 'api_fetch_page', page, limit: PAGE_LIMIT, url, api_version: version },
+			{ event: 'api_fetch_page', page, limit: PAGE_LIMIT, url, api_version: version, auth_mode: authMode },
 			`Fetching page ${page} from Pocket ID`
 		);
 
@@ -207,7 +229,7 @@ export async function fetchApps(options: FetchAppsOptions): Promise<FetchAppsRes
 		let response = await fetchPage(false);
 		if (response.status === 401 && !useApiKey) {
 			logger.warn(
-				{ event: 'api_auth_retry', status: 401, url, api_version: version },
+				{ event: 'api_auth_retry', status: 401, url, api_version: version, auth_mode: authMode },
 				'Pocket ID API rejected OAuth token; refreshing and retrying once'
 			);
 			response = await fetchPage(true);
@@ -229,7 +251,9 @@ export async function fetchApps(options: FetchAppsOptions): Promise<FetchAppsRes
 					response = await requestPage(candidate, page);
 					if (response.ok) {
 						version = candidate;
-						cachedApiVersion = candidate;
+						if (!userMode) {
+							cachedApiVersion = candidate;
+						}
 						break;
 					}
 					if (response.status === 404 && i < candidates.length - 1) {
@@ -258,10 +282,12 @@ export async function fetchApps(options: FetchAppsOptions): Promise<FetchAppsRes
 				const text = await response.text().catch(() => '');
 				const message = formatPocketIDError(response.status, response.statusText, text);
 				logger.warn(
-					{ event: 'api_fetch_error', status: response.status, url: response.url },
+					{ event: 'api_fetch_error', status: response.status, url: response.url, auth_mode: authMode },
 					message
 				);
-				throw new Error(message);
+				const apiError = new Error(message) as Error & { status?: number };
+				apiError.status = response.status;
+				throw apiError;
 			}
 
 			const data = await response.json();
@@ -279,7 +305,8 @@ export async function fetchApps(options: FetchAppsOptions): Promise<FetchAppsRes
 					clients_on_page: clients.length,
 					client_names: clients.map((c) => c.name),
 					pagination,
-					api_version: version
+					api_version: version,
+					auth_mode: authMode
 				},
 				`Page ${page}: received ${clients.length} clients`
 			);
@@ -297,12 +324,13 @@ export async function fetchApps(options: FetchAppsOptions): Promise<FetchAppsRes
 				event: 'api_fetch_success',
 				total_app_count: allClients.length,
 				all_app_names: allClients.map((c) => c.name),
-				api_version: version
+				api_version: version,
+				auth_mode: authMode
 			},
 			`Successfully fetched all ${allClients.length} applications`
 		);
 
-		return { data: allClients, apiVersion: version ?? 'v3' };
+		return { data: allClients, apiVersion: version ?? 'v3', authMode };
 	} catch (e: any) {
 		logger.error(
 			{ event: 'api_fetch_failed', error: e?.message ?? String(e), page },

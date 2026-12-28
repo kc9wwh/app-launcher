@@ -12,6 +12,7 @@ declare global {
 				email?: string;
 				groups?: string[];
 				picture?: string;
+				authMode?: 'user' | 'legacy' | 'api_key';
 			} | null;
 			isAuthenticated: boolean;
 		}
